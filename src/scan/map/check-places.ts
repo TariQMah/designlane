@@ -42,7 +42,7 @@ export const nameOf = (reference: string) => namesOf(reference).at(-1) ?? refere
 export const namesOf = (reference: string) =>
   [
     ...reference.matchAll(
-      /\[\s*["']([^"']+)["']\s*\]|\[\s*(\d+(?:\.\d+)?)\s*\]|[A-Za-z_$][\w$-]*|\d+(?:\.\d+)?/g,      
+      /\[\s*["']([^"']+)["']\s*\]|\[\s*(\d+(?:\.\d+)?)\s*\]|[A-Za-z_$][\w$-]*|\d+(?:\.\d+)?/g,
     ),
   ].map((m) => m[1] ?? m[2] ?? m[0]);
 
