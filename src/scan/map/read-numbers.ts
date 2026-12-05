@@ -76,7 +76,7 @@ function timesBase(code: string, span: Span): Found<number> | undefined {
  * not a number written whole. */
 function baseValue(code: string, name: string): number | undefined {
   const declaration = new RegExp(
-      `(?:^|[;\\n])\\s*(?:export\\s+)?const\\s+${escaped(name)}(?:\\s*:\\s*[\\w$]+)?\\s*=\\s*(\\d+(?:\\.\\d+)?)\\s*;`,
+    `(?:^|[;\\n])\\s*(?:export\\s+)?const\\s+${escaped(name)}(?:\\s*:\\s*[\\w$]+)?\\s*=\\s*(\\d+(?:\\.\\d+)?)\\s*;`,
     "gm",
   );
   const matches = [...code.matchAll(declaration)];
@@ -89,7 +89,10 @@ function baseValue(code: string, name: string): number | undefined {
   for (const statement of code.matchAll(/import\s+(?:type\s+)?([\s\S]*?)\s+from\b/g)) {
     if (bound.test(statement[1] ?? "")) return undefined;
   }
-  const assigned = new RegExp(`(?<![\\w$.])${escaped(name)}\\s*(?:=(?![=>])|\\+|-=|\\*|/=|%=|\\+\\+|--)`, "g");
+  const assigned = new RegExp(
+    `(?<![\\w$.])${escaped(name)}\\s*(?:=(?![=>])|\\+=|-=|\\*=|/=|%=|\\+\\+|--)`,
+    "g",
+  );
   for (const other of code.matchAll(assigned)) {
     const at = other.index ?? 0;
     if (at < start || at >= end) return undefined;
