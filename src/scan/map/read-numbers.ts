@@ -2,7 +2,7 @@
  * The number a definition's value is, written whole, for a spacing or a corner radius, or the one a label is given
  * inside it.
  *
- * For example, `16.dp`, `12` and `cornerRadius: 10` in `FrameConfig(width: 20, cornerRadius: 10)` are numbers.
+ * For example, `16.dp`, `12`, `2 * BASE` and `cornerRadius: 10` in `FrameConfig(width: 20, cornerRadius: 10)` are numbers.
  * `base + 4` isn't: a number in a sum isn't the value.
  */
 
@@ -20,6 +20,11 @@ import {
 /** A size as code writes one whole: `16`, `16.0`, `16f`, `16.dp`, `16dp`, `16pt`, `16px`, `17.sp`. */
 const NUMBER = /^(\d+(?:\.\d+)?)(?:\.(?:dp|sp)|dp|sp|pt|px|[fF])?$/;
 
+/** A whole times a name, or a name times a whole: `2 * BASE`, `BASE * 2`. */
+const PRODUCT = /^(\d+(?:\.\d+)?|[\w$]+)\s*\*\s*(\d+(?:\.\d+)?|[\w$]+)$/;
+/** A factor written whole: `2`, `2.5`. */
+const FACTOR = /^\d+(?:\.\d+)?$/;
+
 /** The number a value is, written whole, or the one its `label` is given inside it (`cornerRadius: 10` in
  * `FrameConfig(width: 20, cornerRadius: 10)`, `paddingVertical: 8` in `{ paddingVertical: 8 }`). */
 export function numberValue(
@@ -33,6 +38,8 @@ export function numberValue(
   const sized = whole ? undefined : sizeArgument(code, span);
   if (sized) return numberValue(code, sized);
   if (whole) return { value: Number(whole[1]), ...span, kind: value === whole[1] ? "literal" : "expression" };
+  const product = timesBase(code, span);
+  if (product) return product;
   const inner = label
     ? labelled(code, span, new RegExp(`(?<![\\w$.])${escaped(label)}\\s*[:=]\\s*`, "g"))
     : [];
@@ -44,8 +51,53 @@ export function numberValue(
   for (const s of inner) {
     const n = NUMBER.exec(code.slice(s.start, s.end));
     if (n) return numberValue(code, s);
+    const scaled = timesBase(code, s);
+    if (scaled) return scaled;
   }
   return undefined;
+}
+
+/** A whole times a base constant: `2 * BASE`, where `BASE` is a `const` number declared once in the same file.
+ * A base that's imported, reassigned, or worked out at run time stays refused. */
+function timesBase(code: string, span: Span): Found<number> | undefined {
+  const value = code.slice(span.start, span.end);
+  const product = PRODUCT.exec(value);
+  if (!product) return undefined;
+  const [left, right] = [product[1], product[2]];
+  const factor = [left, right].find((side) => side !== undefined && FACTOR.test(side));
+  const name = [left, right].find((side) => side !== undefined && side !== factor);
+  if (factor === undefined || name === undefined || FACTOR.test(name)) return undefined;
+  const base = baseValue(code, name);
+  if (base === undefined) return undefined;
+  return { value: Number(factor) * base, ...span, kind: "expression" };
+}
+
+/** The number a `const` name is declared as, once, in this file, or undefined when it is imported, reassigned, or
+ * not a number written whole. */
+function baseValue(code: string, name: string): number | undefined {
+  const declaration = new RegExp(
+    `(?:^|[;\\n])\\s*(?:export\\s+)?const\\s+${escaped(name)}(?:\\s*:\\s*[\\w$]+)?\\s*=\\s*(\\d+(?:\\.\\d+)?)\\s*;`,
+    "gm",
+  );
+  const matches = [...code.matchAll(declaration)];
+  if (matches.length !== 1) return undefined;
+  const [match] = matches;
+  if (!match) return undefined;
+  const start = match.index ?? 0;
+  const end = start + match[0].length;
+  const bound = new RegExp(`(?<![\\w$])${escaped(name)}(?![\\w$])`);
+  for (const statement of code.matchAll(/import\s+(?:type\s+)?([\s\S]*?)\s+from\b/g)) {
+    if (bound.test(statement[1] ?? "")) return undefined;
+  }
+  const assigned = new RegExp(
+    `(?<![\\w$.])${escaped(name)}\\s*(?:=(?![=>])|\\+=|-=|\\*=|/=|%=|\\+\\+|--)`,
+    "g",
+  );
+  for (const other of code.matchAll(assigned)) {
+    const at = other.index ?? 0;
+    if (at < start || at >= end) return undefined;
+  }
+  return Number(match[1]);
 }
 
 /** Calls whose one argument is a size: `RoundedCornerShape(12.dp)`, `RoundedCornerShape(size = 12.dp)`,
