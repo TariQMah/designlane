@@ -29,12 +29,18 @@ export function numberValue(
   single = true,
 ): Found<number> | undefined {
   const value = code.slice(span.start, span.end);
+  // A size in quotes, `"12px"` or `'12px'`: check the text inside the quotes.
+  const quoted = /^(['"])([\s\S]*)\1$/.exec(value.trim());
+  if (quoted) {
+    const inside = NUMBER.exec(quoted[2]);
+    if (inside) return { value: Number(inside[1]), ...span, kind: "expression" };
+  }
   const whole = NUMBER.exec(value) ?? undefined;
   const sized = whole ? undefined : sizeArgument(code, span);
   if (sized) return numberValue(code, sized);
   if (whole) return { value: Number(whole[1]), ...span, kind: value === whole[1] ? "literal" : "expression" };
   const inner = label
-    ? labelled(code, span, new RegExp(`(?<![\\w$.])${escaped(label)}\\s*[:=]\\s*`, "g"))
+    ? labelled(code, span, new RegExp(`(?<![\w$.])${escaped(label)}\s*[:=]\s*`, "g"))
     : [];
   const only = single ? /^\{\s*[\w$]+\s*:\s*/.exec(value) : null;
   if (only) {
